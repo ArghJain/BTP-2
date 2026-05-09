@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supply Chain Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .gradient-bg { background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%); }
+    .card-shadow { box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08); }
+    .btn-primary { background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); }
+    .btn-primary:hover { background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%); }
+    .chat-user { background: #2563eb; color: white; margin-left: auto; }
+    .chat-assistant { background: #f1f5f9; color: #1e293b; }
+    .message-content { white-space: pre-wrap; word-break: break-word; }
+    .fade-in { animation: fadeIn 0.25s ease-out; }
+    .typing-pulse { animation: pulse 1.2s ease-in-out infinite; }
+    .prompt-pill { transition: all 0.15s ease; }
+    .prompt-pill:hover { background: #334155; transform: translateY(-1px); }
+    @keyframes pulse { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="min-h-screen gradient-bg text-slate-100 flex flex-col">
+  <header class="flex-shrink-0 py-4 px-4 text-center">
+    <h1 class="text-2xl sm:text-3xl font-bold text-white">Supply Chain Intelligence</h1>
+    <p class="text-slate-300 text-sm mt-1">Ask a goal, export results, or try the same query in another region.</p>
+  </header>
+
+  <!-- Suppliers: Add & Query -->
+  <div class="flex-shrink-0 max-w-3xl w-full mx-auto px-4 mb-2">
+    <button id="suppliersToggle" type="button" class="w-full text-left rounded-lg bg-slate-700/60 hover:bg-slate-600/80 text-slate-200 py-2 px-3 text-sm font-medium flex items-center justify-between">
+      <span>📋 Add or query suppliers</span>
+      <span id="suppliersToggleIcon" class="text-slate-400">▼</span>
+    </button>
+    <div id="suppliersPanel" class="hidden mt-2 bg-slate-800/80 rounded-xl card-shadow p-4 border border-slate-600/50">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <p class="text-slate-300 font-medium text-sm mb-2">Add supplier</p>
+          <div class="space-y-2">
+            <input id="addName" type="text" placeholder="Supplier name" class="w-full px-3 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 placeholder-slate-400 text-sm"/>
+            <select id="addCategory" class="w-full px-3 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 text-sm"></select>
+            <select id="addRegion" class="w-full px-3 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 text-sm"></select>
+            <button id="addSupplierBtn" type="button" class="btn-primary text-white text-sm font-medium px-4 py-2 rounded-lg">Add supplier</button>
+          </div>
+          <p id="addSupplierMessage" class="mt-2 text-xs text-slate-400 hidden"></p>
+        </div>
+        <div>
+          <p class="text-slate-300 font-medium text-sm mb-2">Query suppliers</p>
+          <div class="space-y-2">
+            <input id="queryName" type="text" placeholder="Name (partial match)" class="w-full px-3 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 placeholder-slate-400 text-sm"/>
+            <select id="queryCategory" class="w-full px-3 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 text-sm">
+              <option value="">Any category</option>
+            </select>
+            <select id="queryRegion" class="w-full px-3 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 text-sm">
+              <option value="">Any region</option>
+            </select>
+            <div class="flex gap-2 items-center">
+              <input id="queryLimit" type="number" min="1" max="100" value="20" class="w-20 px-2 py-2 rounded-lg bg-slate-700/80 border border-slate-600 text-slate-100 text-sm"/>
+              <span class="text-slate-400 text-xs">max results</span>
+            </div>
+            <button id="querySuppliersBtn" type="button" class="btn-primary text-white text-sm font-medium px-4 py-2 rounded-lg">Query</button>
+          </div>
+        </div>
+      </div>
+      <div id="queryResultsWrap" class="hidden mt-3">
+        <p class="text-slate-400 text-sm mb-1"><span id="queryResultsCount">0</span> supplier(s) found</p>
+        <div class="max-h-48 overflow-auto rounded-lg border border-slate-600 bg-slate-900/80">
+          <table class="w-full text-xs text-slate-300">
+            <thead class="sticky top-0 bg-slate-800"><tr class="border-b border-slate-600"><th class="text-left py-2 px-2">ID</th><th class="text-left py-2 px-2">Name</th><th class="text-left py-2 px-2">Category</th><th class="text-left py-2 px-2">Region</th></tr></thead>
+            <tbody id="queryResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="flex-1 flex flex-col max-w-3xl w-full mx-auto px-4 pb-4 min-h-0">
+    <!-- Chat messages -->
+    <div id="chatMessages" class="flex-1 overflow-y-auto space-y-3 py-4 min-h-[180px]">
+      <div id="welcome" class="text-slate-400 text-sm text-center py-4">
+        Try a suggested prompt below, or type your own (e.g. &quot;Shortlist 5 steel suppliers in Maharashtra&quot;).
+      </div>
+    </div>
+
+    <!-- Data panel: shortlist, risk, demand, risk-by-region, export, charts -->
+    <div id="dataPanel" class="flex-shrink-0 hidden mb-3 space-y-2">
+      <div id="shortlistPanel" class="hidden bg-white/95 rounded-xl card-shadow p-4 max-h-56 overflow-auto">
+        <div class="flex justify-between items-center mb-2">
+          <p class="text-slate-700 font-medium text-sm">📊 Shortlist</p>
+          <button id="exportShortlistBtn" class="hidden text-xs font-medium text-blue-600 hover:text-blue-800 px-2 py-1 rounded">Download CSV</button>
+        </div>
+        <table class="w-full text-xs text-slate-700">
+          <thead><tr class="border-b border-slate-200 text-slate-500"><th class="text-left py-1">ID</th><th class="text-left py-1">Name</th><th class="text-left py-1">Category</th><th class="text-left py-1">Region</th><th class="text-left py-1">Trust</th><th class="text-left py-1">Anomaly</th></tr></thead>
+          <tbody id="shortlistTableBody"></tbody>
+        </table>
+      </div>
+      <div id="riskPanel" class="hidden bg-white/95 rounded-xl card-shadow p-4 text-sm text-slate-700">
+        <div class="flex justify-between items-center mb-1"><span id="riskPanelTitle">Risk</span><button id="exportRiskBtn" class="hidden text-xs font-medium text-blue-600 hover:text-blue-800 px-2 py-1 rounded">Download CSV</button></div>
+        <div id="riskPanelContent"></div>
+      </div>
+      <div id="demandPanel" class="hidden bg-white/95 rounded-xl card-shadow p-4 text-sm text-slate-700">
+        <p class="font-medium text-sm mb-2">📈 Demand forecast</p>
+        <div id="demandPanelContent"></div>
+        <div class="mt-2" style="height: 180px;"><canvas id="chartDemand"></canvas></div>
+      </div>
+      <div id="riskByRegionPanel" class="hidden bg-white/95 rounded-xl card-shadow p-4 text-sm text-slate-700">
+        <p class="font-medium text-sm mb-2">🗺️ Risk by region</p>
+        <div style="height: 200px;"><canvas id="chartRiskRegion"></canvas></div>
+      </div>
+      <div id="trustChartPanel" class="hidden bg-white/95 rounded-xl card-shadow p-4 text-sm text-slate-700">
+        <p class="font-medium text-sm mb-2">📊 Trust distribution</p>
+        <div style="height: 180px;"><canvas id="chartTrust"></canvas></div>
+      </div>
+      <!-- Same-query different region (conversation memory) -->
+      <div id="sameRegionRow" class="hidden flex flex-wrap gap-2 items-center text-sm">
+        <span class="text-slate-300">Same filters, different region:</span>
+        <div id="sameRegionBtns" class="flex flex-wrap gap-1"></div>
+      </div>
+    </div>
+
+    <!-- Suggested prompts (dynamic from chat context) -->
+    <div id="suggestedPrompts" class="flex-shrink-0 flex flex-wrap gap-2 mb-2"></div>
+
+    <!-- Input row -->
+    <div class="flex-shrink-0 flex gap-2 items-end">
+      <textarea
+        id="input"
+        rows="1"
+        placeholder="e.g. Shortlist 5 steel suppliers in Maharashtra"
+        class="flex-1 px-4 py-3 rounded-xl border border-slate-300 text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 outline-none resize-none min-h-[44px] max-h-32"
+      ></textarea>
+      <button id="sendBtn" class="btn-primary text-white font-semibold px-5 py-3 rounded-xl h-[44px]">Send</button>
+      <button id="clearBtn" class="text-slate-400 hover:text-white px-3 py-2 text-sm" title="Clear chat">Clear</button>
+    </div>
+  </main>
+
+  <script>
+    const chatMessages = document.getElementById('chatMessages');
+    const welcome = document.getElementById('welcome');
+    const dataPanel = document.getElementById('dataPanel');
+    const shortlistPanel = document.getElementById('shortlistPanel');
+    const shortlistTableBody = document.getElementById('shortlistTableBody');
+    const riskPanel = document.getElementById('riskPanel');
+    const riskPanelTitle = document.getElementById('riskPanelTitle');
+    const riskPanelContent = document.getElementById('riskPanelContent');
+    const exportShortlistBtn = document.getElementById('exportShortlistBtn');
+    const exportRiskBtn = document.getElementById('exportRiskBtn');
+    const demandPanel = document.getElementById('demandPanel');
+    const demandPanelContent = document.getElementById('demandPanelContent');
+    const riskByRegionPanel = document.getElementById('riskByRegionPanel');
+    const trustChartPanel = document.getElementById('trustChartPanel');
+    const sameRegionRow = document.getElementById('sameRegionRow');
+    const sameRegionBtns = document.getElementById('sameRegionBtns');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const suppliersToggle = document.getElementById('suppliersToggle');
+    const suppliersPanel = document.getElementById('suppliersPanel');
+    const suppliersToggleIcon = document.getElementById('suppliersToggleIcon');
+    const addName = document.getElementById('addName');
+    const addCategory = document.getElementById('addCategory');
+    const addRegion = document.getElementById('addRegion');
+    const addSupplierBtn = document.getElementById('addSupplierBtn');
+    const addSupplierMessage = document.getElementById('addSupplierMessage');
+    const queryName = document.getElementById('queryName');
+    const queryCategory = document.getElementById('queryCategory');
+    const queryRegion = document.getElementById('queryRegion');
+    const queryLimit = document.getElementById('queryLimit');
+    const querySuppliersBtn = document.getElementById('querySuppliersBtn');
+    const queryResultsWrap = document.getElementById('queryResultsWrap');
+    const queryResultsCount = document.getElementById('queryResultsCount');
+    const queryResultsBody = document.getElementById('queryResultsBody');
+
+    const REGIONS = ['Maharashtra', 'Gujarat', 'Tamil Nadu', 'Karnataka', 'Delhi', 'West Bengal', 'Rajasthan', 'Uttar Pradesh'];
+    const CATEGORIES = ['steel', 'electronics', 'chemicals', 'machinery', 'packaging', 'textiles'];
+    const MAX_RESULTS_MEMORY = 5;
+
+    function fillSupplierDropdowns() {
+      [addCategory, addRegion].forEach(el => { if (!el) return; el.innerHTML = ''; });
+      CATEGORIES.forEach(c => {
+        const o = document.createElement('option'); o.value = c; o.textContent = c; addCategory.appendChild(o);
+      });
+      REGIONS.forEach(r => {
+        const o = document.createElement('option'); o.value = r; o.textContent = r; addRegion.appendChild(o);
+      });
+      queryCategory.innerHTML = '<option value="">Any category</option>';
+      CATEGORIES.forEach(c => {
+        const o = document.createElement('option'); o.value = c; o.textContent = c; queryCategory.appendChild(o);
+      });
+      queryRegion.innerHTML = '<option value="">Any region</option>';
+      REGIONS.forEach(r => {
+        const o = document.createElement('option'); o.value = r; o.textContent = r; queryRegion.appendChild(o);
+      });
+    }
+    const DEFAULT_SUGGESTIONS = [
+      { label: 'Shortlist 5 steel in Maharashtra', prompt: 'Shortlist 5 steel suppliers in Maharashtra' },
+      { label: 'Risk for supplier 42', prompt: 'Risk explanation for supplier 42' },
+      { label: 'Demand forecast (steel)', prompt: 'Demand forecast for steel for the next 4 weeks' },
+      { label: 'Risk by region (India)', prompt: 'Risk score for all regions in India' },
+      { label: 'Tier for supplier 7', prompt: 'What tier is supplier 7?' }
+    ];
+
+    let messages = [];
+    let lastResult = null;
+    let lastGoal = null;
+    let lastResults = []; // last N results for conversation memory
+    let chartTrust = null;
+    let chartDemand = null;
+    let chartRiskRegion = null;
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s == null ? '' : s;
+      return div.innerHTML;
+    }
+
+    function appendMessage(role, content, isTyping) {
+      welcome.classList.add('hidden');
+      const wrap = document.createElement('div');
+      wrap.className = 'flex ' + (role === 'user' ? 'justify-end' : 'justify-start') + ' fade-in';
+      if (isTyping) wrap.dataset.typing = '1';
+      const bubble = document.createElement('div');
+      bubble.className = 'max-w-[85%] rounded-2xl px-4 py-2.5 ' + (role === 'user' ? 'chat-user' : 'chat-assistant');
+      if (isTyping) {
+        bubble.innerHTML = '<div class="text-sm text-slate-500 typing-pulse">⏳ Processing your request…</div>';
+      } else {
+        bubble.innerHTML = '<div class="message-content text-sm">' + escapeHtml(content).replace(/\n/g, '<br>') + '</div>';
+      }
+      wrap.appendChild(bubble);
+      chatMessages.appendChild(wrap);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      return wrap;
+    }
+
+    function removeTypingIndicator() {
+      const el = chatMessages.querySelector('[data-typing="1"]');
+      if (el) el.remove();
+    }
+
+    function getDynamicSuggestions() {
+      const data = lastResult && lastResult.data ? lastResult.data : null;
+      const intent = lastResult && lastResult.intent ? lastResult.intent : '';
+      const out = [];
+      const seen = new Set();
+
+      function add(prompt, label) {
+        const key = (prompt || '').trim().toLowerCase();
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        out.push({ label: label || prompt, prompt: prompt });
+      }
+
+      if (data && data.shortlist && data.shortlist.length > 0) {
+        const cat = data.shortlist[0].category || 'steel';
+        const reg = data.shortlist[0].region || 'Maharashtra';
+        data.shortlist.slice(0, 2).forEach(s => {
+          add('Explain supplier ' + s.supplier_id, 'Explain supplier ' + s.supplier_id);
+        });
+        add('What tier is supplier ' + data.shortlist[0].supplier_id + '?', 'Tier for supplier ' + data.shortlist[0].supplier_id);
+        add('Demand forecast for ' + cat + ' for the next 4 weeks', 'Demand forecast (' + cat + ')');
+        add('Risk score in ' + reg + ' for ' + cat, 'Risk in ' + reg + ' (' + cat + ')');
+        add('Risk score for all regions in India', 'Risk by region (India)');
+      } else if (data && data.supplier_id != null && !data.error) {
+        const sid = data.supplier_id;
+        add('What tier is supplier ' + sid + '?', 'Tier for supplier ' + sid);
+        add('Is supplier ' + sid + '\'s orders anomalous?', 'Order anomaly for ' + sid);
+        add('Lead time for supplier ' + sid, 'Lead time for supplier ' + sid);
+        add('Shortlist 5 steel suppliers in Maharashtra', 'Shortlist 5 steel in Maharashtra');
+        add('Demand forecast for steel for the next 4 weeks', 'Demand forecast (steel)');
+      } else if (data && data.category && data.next_weeks) {
+        const cat = data.category;
+        add('Shortlist 5 ' + cat + ' suppliers in Maharashtra', 'Shortlist 5 ' + cat + ' in Maharashtra');
+        add('Risk score for all regions in India', 'Risk by region (India)');
+        add('Risk explanation for supplier 42', 'Risk for supplier 42');
+        add('What tier is supplier 7?', 'Tier for supplier 7');
+      } else if (data && data.by_region && data.by_region.length > 0) {
+        add('Risk score in Gujarat for electronics', 'Risk in Gujarat (electronics)');
+        add('Shortlist 5 steel suppliers in Maharashtra', 'Shortlist 5 steel in Maharashtra');
+        add('Demand forecast for steel for the next 4 weeks', 'Demand forecast (steel)');
+      } else if (data && data.tier != null) {
+        const sid = data.supplier_id;
+        if (sid != null) {
+          add('Risk explanation for supplier ' + sid, 'Risk for supplier ' + sid);
+          add('Lead time for supplier ' + sid, 'Lead time for supplier ' + sid);
+        }
+        add('Shortlist 5 steel suppliers in Maharashtra', 'Shortlist 5 steel in Maharashtra');
+      }
+
+      DEFAULT_SUGGESTIONS.forEach(d => {
+        if (out.length >= 5) return;
+        add(d.prompt, d.label);
+      });
+      return out.slice(0, 5);
+    }
+
+    function renderSuggestedPrompts() {
+      const container = document.getElementById('suggestedPrompts');
+      container.innerHTML = '';
+      const suggestions = getDynamicSuggestions();
+      suggestions.forEach(({ label, prompt }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'prompt-pill rounded-full px-3 py-1.5 bg-slate-600/80 text-slate-200 text-xs';
+        btn.setAttribute('data-prompt', prompt);
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+          input.value = prompt;
+          input.focus();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function downloadCSV(filename, headers, rows) {
+      const BOM = '\uFEFF';
+      const csv = [headers.join(',')].concat(rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(','))).join('\n');
+      const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function renderDataPanel(data, intent) {
+      if (!data) return;
+      dataPanel.classList.remove('hidden');
+      shortlistPanel.classList.add('hidden');
+      riskPanel.classList.add('hidden');
+      demandPanel.classList.add('hidden');
+      riskByRegionPanel.classList.add('hidden');
+      trustChartPanel.classList.add('hidden');
+      sameRegionRow.classList.add('hidden');
+      exportShortlistBtn.classList.add('hidden');
+      exportRiskBtn.classList.add('hidden');
+      if (chartTrust) { chartTrust.destroy(); chartTrust = null; }
+      if (chartDemand) { chartDemand.destroy(); chartDemand = null; }
+      if (chartRiskRegion) { chartRiskRegion.destroy(); chartRiskRegion = null; }
+
+      if (data.shortlist && data.shortlist.length > 0) {
+        shortlistPanel.classList.remove('hidden');
+        shortlistTableBody.innerHTML = data.shortlist.map(s =>
+          '<tr class="border-b border-slate-100"><td class="py-1">' + escapeHtml(String(s.supplier_id)) + '</td><td class="py-1">' + escapeHtml((s.name || '').slice(0, 28)) + '</td><td class="py-1">' + escapeHtml(s.category || '') + '</td><td class="py-1">' + escapeHtml(s.region || '') + '</td><td class="py-1">' + Number(s.trust_score).toFixed(2) + '</td><td class="py-1">' + (s.is_anomaly ? 'Yes' : 'No') + '</td></tr>'
+        ).join('');
+        exportShortlistBtn.classList.remove('hidden');
+        exportShortlistBtn.onclick = () => {
+          const headers = ['supplier_id', 'name', 'category', 'region', 'trust_score', 'is_anomaly'];
+          const rows = data.shortlist.map(s => [s.supplier_id, s.name || '', s.category || '', s.region || '', Number(s.trust_score).toFixed(3), s.is_anomaly ? 'Yes' : 'No']);
+          downloadCSV('shortlist.csv', headers, rows);
+        };
+        trustChartPanel.classList.remove('hidden');
+        const ctx = document.getElementById('chartTrust').getContext('2d');
+        if (chartTrust) chartTrust.destroy();
+        chartTrust = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.shortlist.map(s => (s.name || 'ID ' + s.supplier_id).slice(0, 12)),
+            datasets: [{ label: 'Trust score', data: data.shortlist.map(s => s.trust_score), backgroundColor: 'rgba(37, 99, 235, 0.7)', borderColor: '#2563eb', borderWidth: 1 }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 1 } }, plugins: { legend: { display: false } } }
+        });
+      }
+
+      if (data.supplier_id != null && !data.error) {
+        riskPanel.classList.remove('hidden');
+        riskPanelTitle.textContent = 'Supplier ' + data.supplier_id + (data.name ? ' — ' + data.name : '');
+        riskPanelContent.innerHTML = 'Trust <strong>' + Number(data.trust_score).toFixed(2) + '</strong>, Anomaly ' + (data.is_anomaly ? 'Yes' : 'No') + (data.summary ? '<br><span class="text-slate-600">' + escapeHtml(data.summary) + '</span>' : '');
+        exportRiskBtn.classList.remove('hidden');
+        exportRiskBtn.onclick = () => {
+          const headers = ['supplier_id', 'name', 'trust_score', 'is_anomaly', 'summary'];
+          const rows = [[data.supplier_id, data.name || '', Number(data.trust_score).toFixed(3), data.is_anomaly ? 'Yes' : 'No', (data.summary || '').replace(/"/g, '""')]];
+          downloadCSV('risk_supplier_' + data.supplier_id + '.csv', headers, rows);
+        };
+      }
+
+      if (data.next_weeks && data.category) {
+        demandPanel.classList.remove('hidden');
+        demandPanelContent.innerHTML = 'Category <strong>' + escapeHtml(data.category) + '</strong>: mean ' + Number(data.mean).toFixed(0) + ', std ' + Number(data.std).toFixed(0) + '. Next weeks: ' + (data.next_weeks || []).map((v, i) => 'W' + (i + 1) + ' ' + Number(v).toFixed(0)).join(', ');
+        const ctx = document.getElementById('chartDemand').getContext('2d');
+        if (chartDemand) chartDemand.destroy();
+        chartDemand = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: (data.next_weeks || []).map((_, i) => 'Week ' + (i + 1)),
+            datasets: [{ label: 'Forecast', data: data.next_weeks || [], borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.1)', fill: true, tension: 0.2 }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: false } }, plugins: { legend: { display: false } } }
+        });
+      }
+
+      if (data.by_region && data.by_region.length > 0) {
+        riskByRegionPanel.classList.remove('hidden');
+        const ctx = document.getElementById('chartRiskRegion').getContext('2d');
+        if (chartRiskRegion) chartRiskRegion.destroy();
+        chartRiskRegion = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.by_region.map(r => r.region),
+            datasets: [{ label: 'Risk score', data: data.by_region.map(r => r.risk_score), backgroundColor: data.by_region.map(r => r.risk_score > 0.6 ? 'rgba(239,68,68,0.7)' : r.risk_score > 0.4 ? 'rgba(245,158,11,0.7)' : 'rgba(34,197,94,0.7)'), borderWidth: 1 }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', scales: { x: { min: 0, max: 1 } }, plugins: { legend: { display: false } } }
+        });
+      }
+
+      if (data.shortlist && data.shortlist.length > 0 && lastGoal && /shortlist|find|list/i.test(lastGoal)) {
+        sameRegionRow.classList.remove('hidden');
+        sameRegionBtns.innerHTML = '';
+        REGIONS.forEach(reg => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'rounded px-2 py-1 bg-slate-600/80 text-slate-200 text-xs hover:bg-slate-500';
+          btn.textContent = reg;
+          btn.onclick = () => {
+            const cat = (lastResult && lastResult.data && lastResult.data.shortlist && lastResult.data.shortlist[0]) ? lastResult.data.shortlist[0].category : 'steel';
+            const limit = (lastResult && lastResult.data && lastResult.data.shortlist) ? lastResult.data.shortlist.length : 5;
+            input.value = 'Shortlist ' + limit + ' ' + cat + ' suppliers in ' + reg;
+            send();
+          };
+          sameRegionBtns.appendChild(btn);
+        });
+      }
+    }
+
+    function clearDataPanel() {
+      dataPanel.classList.add('hidden');
+      shortlistPanel.classList.add('hidden');
+      riskPanel.classList.add('hidden');
+      demandPanel.classList.add('hidden');
+      riskByRegionPanel.classList.add('hidden');
+      trustChartPanel.classList.add('hidden');
+      sameRegionRow.classList.add('hidden');
+      if (chartTrust) { chartTrust.destroy(); chartTrust = null; }
+      if (chartDemand) { chartDemand.destroy(); chartDemand = null; }
+      if (chartRiskRegion) { chartRiskRegion.destroy(); chartRiskRegion = null; }
+    }
+
+    async function send() {
+      const text = (input.value || '').trim();
+      if (!text) return;
+      input.value = '';
+      appendMessage('user', text);
+      messages.push({ role: 'user', content: text });
+      appendMessage('assistant', '', true);
+      sendBtn.disabled = true;
+
+      try {
+        const body = {
+          message: text,
+          history: messages.slice(0, -1),
+          last_result: lastResult,
+          last_results: lastResults.slice(-3),
+          last_goal: lastGoal,
+        };
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        removeTypingIndicator();
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || res.statusText || 'Request failed');
+        }
+        const out = await res.json();
+        appendMessage('assistant', out.answer || 'No response.');
+        messages.push({ role: 'assistant', content: out.answer || '' });
+        if (out.data && Object.keys(out.data).length > 0 && !out.data.clarify) {
+          lastResult = { answer: out.answer, data: out.data, intent: out.intent || '' };
+          lastGoal = text;
+          lastResults.push(lastResult);
+          if (lastResults.length > MAX_RESULTS_MEMORY) lastResults.shift();
+          renderDataPanel(out.data, out.intent);
+        } else {
+          renderDataPanel(out.data || {}, out.intent);
+        }
+        renderSuggestedPrompts();
+      } catch (e) {
+        removeTypingIndicator();
+        appendMessage('assistant', 'Error: ' + (e.message || 'Something went wrong.'));
+        messages.push({ role: 'assistant', content: 'Error: ' + e.message });
+      } finally {
+        sendBtn.disabled = false;
+        input.focus();
+      }
+    }
+
+    sendBtn.addEventListener('click', send);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+    clearBtn.addEventListener('click', () => {
+      messages = [];
+      lastResult = null;
+      lastGoal = null;
+      lastResults = [];
+      welcome.classList.remove('hidden');
+      clearDataPanel();
+      renderSuggestedPrompts();
+      const toRemove = [];
+      for (const el of chatMessages.children) {
+        if (el.id !== 'welcome') toRemove.push(el);
+      }
+      toRemove.forEach(el => el.remove());
+    });
+
+    fillSupplierDropdowns();
+
+    suppliersToggle.addEventListener('click', () => {
+      const open = !suppliersPanel.classList.contains('hidden');
+      suppliersPanel.classList.toggle('hidden', open);
+      suppliersToggleIcon.textContent = open ? '▼' : '▲';
+    });
+
+    addSupplierBtn.addEventListener('click', async () => {
+      const name = (addName.value || '').trim();
+      const category = addCategory.value || 'steel';
+      const region = addRegion.value || 'Maharashtra';
+      addSupplierMessage.classList.add('hidden');
+      if (!name) {
+        addSupplierMessage.textContent = 'Please enter a supplier name.';
+        addSupplierMessage.classList.remove('hidden');
+        addSupplierMessage.classList.remove('text-green-400');
+        addSupplierMessage.classList.add('text-amber-400');
+        return;
+      }
+      addSupplierBtn.disabled = true;
+      try {
+        const res = await fetch('/suppliers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, category, region }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          addSupplierMessage.textContent = data.detail || res.statusText || 'Failed to add supplier.';
+          addSupplierMessage.classList.remove('hidden', 'text-green-400');
+          addSupplierMessage.classList.add('text-amber-400');
+          return;
+        }
+        addSupplierMessage.textContent = (data.message || 'Supplier added.') + ' ID: ' + (data.supplier_id ?? '');
+        addSupplierMessage.classList.remove('hidden', 'text-amber-400');
+        addSupplierMessage.classList.add('text-green-400');
+        addName.value = '';
+      } catch (e) {
+        addSupplierMessage.textContent = 'Error: ' + (e.message || 'Network error');
+        addSupplierMessage.classList.remove('hidden', 'text-green-400');
+        addSupplierMessage.classList.add('text-amber-400');
+      } finally {
+        addSupplierBtn.disabled = false;
+      }
+    });
+
+    querySuppliersBtn.addEventListener('click', async () => {
+      const name = (queryName.value || '').trim() || undefined;
+      const category = (queryCategory.value || '').trim() || undefined;
+      const region = (queryRegion.value || '').trim() || undefined;
+      const limit = Math.min(100, Math.max(1, parseInt(queryLimit.value, 10) || 20));
+      querySuppliersBtn.disabled = true;
+      queryResultsWrap.classList.add('hidden');
+      try {
+        const params = new URLSearchParams();
+        if (name) params.set('name', name);
+        if (category) params.set('category', category);
+        if (region) params.set('region', region);
+        params.set('limit', String(limit));
+        const res = await fetch('/suppliers/query?' + params.toString());
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          appendMessage('assistant', 'Query failed: ' + (data.detail || res.statusText));
+          return;
+        }
+        const suppliers = data.suppliers || [];
+        queryResultsCount.textContent = data.count ?? suppliers.length;
+        queryResultsBody.innerHTML = suppliers.map(s =>
+          '<tr class="border-b border-slate-700 hover:bg-slate-700/40"><td class="py-1.5 px-2">' + escapeHtml(String(s.supplier_id)) + '</td><td class="py-1.5 px-2">' + escapeHtml((s.name || '').slice(0, 40)) + '</td><td class="py-1.5 px-2">' + escapeHtml(s.category || '') + '</td><td class="py-1.5 px-2">' + escapeHtml(s.region || '') + '</td></tr>'
+        ).join('');
+        queryResultsWrap.classList.remove('hidden');
+      } catch (e) {
+        appendMessage('assistant', 'Query error: ' + (e.message || 'Network error'));
+      } finally {
+        querySuppliersBtn.disabled = false;
+      }
+    });
+
+    renderSuggestedPrompts();
+  </script>
+</body>
+</html>
